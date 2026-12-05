@@ -1,0 +1,28 @@
+{
+  "name": "Old Habits",
+  "manufacturer": "GreasyCratez",
+  "version": "0.2.0",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "OHbt",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "category": "Effect",
+  "shortName": "Old Habits",
+  "knobs": [
+    { "parameter": 0, "label": "Level" },
+    { "parameter": 4, "label": "Repeats" },
+    { "parameter": 8, "label": "Size" }
+  ],
+  "shiftKnobs": [
+    { "parameter": 1, "label": "Modify" },
+    { "parameter": 5, "label": "Spread" },
+    { "parameter": 9, "label": "Scan" }
+  ],
+  "file32": "VST/old-habits-arm32.so",
+  "file64": "VST/old-habits-arm64.so",
+  "description": "An echo with a memory: a 3 minute always-recording tape that two play heads scan, feeding a 50 ms - 60 s echo with six modifiers (stepped / smooth speed, stability, trimmer, filter, dropper), IN / OUT / FEED routing, collect, loop and ramping, in the style of the HABIT pedal. Every control sits on the pedal's own MIDI CC values.",
+  "author": "GreasyCratez",
+  "url": "",
+  "license": "MIT"
+}
