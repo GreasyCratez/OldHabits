@@ -97,6 +97,13 @@ Source: [tested.json](tested.json). Other MPC models are not tested.
 
 Put this folder in `plugins/` of Akai's MPC Plugin SDK. Run `python tools/build_all.py` (needs Pillow).
 
+## Contact
+
+Found a bug? Open an issue here with the plugin version, your MPC model and MPC OS version.
+Anything else: [support@greasy.wtf](mailto:support@greasy.wtf). Announcements:
+[X @GreasyCratez](https://x.com/GreasyCratez) and [Instagram @greasy.wtf](https://instagram.com/greasy.wtf).
+All GreasyCratez plugins: [greasy.wtf/?Cratez](https://greasy.wtf/?Cratez).
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Skin fonts: Barlow Semi Condensed and Sedgwick Ave (SIL Open Font License 1.1, licence
