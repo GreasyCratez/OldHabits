@@ -555,21 +555,21 @@ private:
         prog("Two Places", { { kSpread, 112 }, { kSize, 50 }, { kRepeats, 45 } });
         prog("Tumbling Pitch", { { kModBank, BankB }, { kModNum, 0 }, { kModify, 92 }, { kMode, ModeIn }, { kRepeats, 72 } });
         prog("Thinning Out", { { kModBank, BankB }, { kModNum, 1 }, { kModify, 104 }, { kMode, ModeIn }, { kRepeats, 75 } });
-        prog("Old Tape", { { kModBank, BankA }, { kModNum, 1 }, { kModify, 100 }, { kMode, ModeIn }, { kRepeats, 70 } });
+        prog("Old Tape", { { kModBank, BankA }, { kModNum, 1 }, { kModify, 100 }, { kMode, ModeIn }, { kRepeats, 70 }, { kLevel, 65 } });
         prog("Sliced", { { kModBank, BankA }, { kModNum, 2 }, { kModify, 18 }, { kMode, ModeOut }, { kSize, 55 }, { kRepeats, 60 } });
         prog("Crumble", { { kModBank, BankB }, { kModNum, 2 }, { kModify, 28 }, { kMode, ModeIn }, { kRepeats, 75 } });
         prog("Backwards", { { kModBank, BankA }, { kModNum, 0 }, { kModify, 38 }, { kMode, ModeOut }, { kSize, 50 }, { kRepeats, 50 } });
         prog("Drone Wash", { { kMode, ModeFeed }, { kRepeats, 110 }, { kSize, 30 }, { kLevel, 70 } });
-        prog("Multi-Tap Maker", { { kMode, ModeFeed }, { kSpread, 30 }, { kRepeats, 85 }, { kSize, 45 } });
+        prog("Multi-Tap Maker", { { kMode, ModeFeed }, { kSpread, 30 }, { kRepeats, 85 }, { kSize, 45 }, { kLevel, 44 } });
         prog("Song Collector", { { kDipCollect, 1 }, { kSize, 50 }, { kRepeats, 60 } });
         prog("Square Size", { { kDipSize, 1 }, { kDipBounce, 1 }, { kDipShape, 1 }, { kSize, 70 }, { kRampSpeed, 30 }, { kRepeats, 60 } });
         prog("Random Size", { { kDipSize, 1 }, { kDipBounce, 1 }, { kDipRandom, 1 }, { kSize, 60 }, { kRampSpeed, 40 } });
         prog("Aging Tape", { { kModBank, BankA }, { kModNum, 1 }, { kModify, 127 }, { kDipModify, 1 }, { kDipBounce, 1 },
-                             { kDipRandom, 1 }, { kDipSweep, 1 }, { kRampSpeed, 30 }, { kRepeats, 65 } });
+                             { kDipRandom, 1 }, { kDipSweep, 1 }, { kRampSpeed, 30 }, { kRepeats, 65 }, { kLevel, 62 } });
         // BENT (0.2.0): appended after the stock programs so their numbers never move
         const float Ram12 = 1, Ram8 = 2;
         prog("Bent: 16-Second Grit", { { kBend, 1 }, { kBRam, Ram12 }, { kBRot, 50 }, { kBSplice, 40 }, { kSize, 70 }, { kRepeats, 80 }, { kScan, 45 } });
-        prog("Bent: Stuck Bits", { { kBend, 1 }, { kBStick, 90 }, { kBRam, Ram8 }, { kSpread, 30 }, { kSize, 50 }, { kRepeats, 70 } });
+        prog("Bent: Stuck Bits", { { kBend, 1 }, { kBStick, 90 }, { kBRam, Ram8 }, { kSpread, 30 }, { kSize, 50 }, { kRepeats, 70 }, { kLevel, 62 } });
         prog("Bent: Address Shuffle", { { kBend, 1 }, { kBXor, 100 }, { kSize, 60 }, { kRepeats, 75 } });
         prog("Bent: Haunted Memory", { { kBend, 1 }, { kBGhost, 100 }, { kBRot, 70 }, { kScan, 70 }, { kSpread, 60 }, { kRepeats, 55 } });
         prog("Bent: Leaky Loop", { { kBend, 1 }, { kBLeak, 90 }, { kBSplice, 70 }, { kSize, 80 }, { kRepeats, 110 } });
