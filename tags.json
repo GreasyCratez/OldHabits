@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "old-habits",
+  "kind": "effect",
+  "style": "delay",
+  "family": "Delay",
+  "tags": ["delay", "echo", "looper", "lo-fi", "tape"],
+  "clap": ["audio-effect", "delay", "stereo"],
+  "vst3": "Fx|Delay"
+}

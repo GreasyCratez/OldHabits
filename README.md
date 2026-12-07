@@ -90,6 +90,7 @@ The full manual is in [docs/MANUAL.md](docs/MANUAL.md).
 | Version | Device | MPC OS | Date |
 |---|---|---|---|
 | 0.2.0 | MPC Key 61 | 3.10.1.12 | 2026-12-05 |
+| 0.2.1 | MPC Key 61 | 3.10.1.12 | 2026-12-06 |
 
 Source: [tested.json](tested.json). Other MPC models are not tested.
 
