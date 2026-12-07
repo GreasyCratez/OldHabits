@@ -112,5 +112,5 @@ files in `tools/fonts/`). All DSP is original.
 ## Changes
 
 - 0.2.0 (2026-12-05): BENT page with six bends, the RAM word size and a BEND master switch. Five "Bent:" programs.
-- 0.2.1 (2026-12-06): level-matched against bypass (trims only: LEVEL set in Old Tape, Multi-Tap Maker, Aging Tape, Bent: Stuck Bits); not installed.
+- 0.2.1 (2026-12-06): Level-matched: switching it on no longer jumps in volume against the dry signal (LEVEL set in Old Tape, Multi-Tap Maker, Aging Tape, Bent: Stuck Bits).
 - 0.1.0 (2026-12-04): first version.
