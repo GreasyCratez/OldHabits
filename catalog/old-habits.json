@@ -8,8 +8,6 @@
   "summary": "HABIT-style echo with a memory: a 3 minute buffer that always records, two play heads that scan it, and a 50 ms to 60 s echo with six modifiers. IN / OUT / FEED routing, collect, loop, ramping, 16 dip switches, two preset slots and a BENT page of circuit bends. Tested on MPC Key 61.",
   "style": "delay",
   "tags": [
-    "delay",
-    "echo",
     "looper",
     "lo-fi",
     "tape"

@@ -9,12 +9,14 @@
 //
 // Threads: process() (audio) only reads parameters, runs the engine and queues CC output. Everything that writes
 // parameters back (preset recall, momentary buttons, LEDs, CCs received) happens on a low-priority worker thread
-// that also tells the host (the MPC redraws a control only when told, and never from the audio thread).
+// that also tells the host (the MPC redraws a control only when told, and never from the audio thread; the one
+// exception is the report of the knobs after a preset pick, gc_preset_report.h).
 //
 // MIDI: the MPC gives effects no MIDI and drops plugin MIDI output (SDK host contract), so on the MPC the CC map is
 // for driving the real pedal from a MIDI track (docs/CC-MAP.md). Hosts that pass MIDI get the same CCs both ways.
 
 #include "mpc_plugin.h"
+#include "gc_preset_report.h"   // the MPC's knobs follow a preset pick
 #include "habit_engine.h"
 #include "habit_params.h"
 
@@ -339,7 +341,7 @@ private:
         i.name = "Old Habits";
         i.vendor = "GreasyCratez";
         i.uniqueId = MPC_FOURCC('O', 'H', 'b', 't');   // == "uid" in plugin.json
-        i.version = 1000;
+        i.version = 2020;
         i.isInstrument = false;
         i.numInputs = 2;
         i.numOutputs = 2;
@@ -599,4 +601,4 @@ private:
     Slot slots_[2], live_;
 };
 
-MPC_PLUGIN_ENTRY(OldHabits)
+GC_PLUGIN_ENTRY(OldHabits)
