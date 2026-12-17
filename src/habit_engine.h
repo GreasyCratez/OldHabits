@@ -91,6 +91,15 @@ public:
         d_.assign((size_t)len_ * 2, 0);
         w_ = 0; valid_ = 0;
     }
+    // Use `frames` of the storage, reallocating only if it is too small (0.2.3: so a new sample rate never
+    // reallocates on the MPC, where the constructor already allocated for 48 kHz). Stale samples past the write
+    // point read as silence (valid_ = 0), so no memset is needed.
+    void fit(int frames)
+    {
+        frames = std::max(frames, 16);
+        if ((size_t)frames * 2 > d_.size()) { allocate(frames); return; }
+        len_ = frames; w_ = 0; valid_ = 0;
+    }
     int len() const { return len_; }
     int valid() const { return valid_; }
     void clear() { valid_ = 0; }
@@ -326,15 +335,25 @@ constexpr int kRamBits[3] = { 16, 12, 8 };
 class Engine
 {
 public:
+    static int memFramesAt(float fs) { return (int)std::ceil(fs * (kMemSec + 1.0)) + 16; }
+    static int echoFramesAt(float fs) { return (int)std::ceil(fs * kEchoSec) + 16; }
+    static int apFramesAt(float fs) { return (int)(fs * 0.012f) + 4; }
+
+    // Allocate every buffer for rates up to maxFs (about 46 MB at 48 kHz). Call from the plugin's constructor, so
+    // prepare() at that rate or below allocates nothing (0.2.3 crash fix, see the plugin's docs/KNOWN-ISSUES.md).
+    void reserve(float maxFs)
+    {
+        mem_.allocate(memFramesAt(maxFs));
+        echo_.allocate(echoFramesAt(maxFs));
+        for (auto& ap : ap_) ap.reserve((size_t)apFramesAt(maxFs) * 2);
+    }
+
     void prepare(float fs)
     {
         fs_ = fs;
-        const int memFrames = (int)std::ceil(fs * (kMemSec + 1.0)) + 16;
-        const int echoFrames = (int)std::ceil(fs * kEchoSec) + 16;
-        if (mem_.len() != memFrames) mem_.allocate(memFrames);
-        if (echo_.len() != echoFrames) echo_.allocate(echoFrames);
-        const int apLen = (int)(fs * 0.012f) + 4;
-        for (auto& ap : ap_) ap.assign((size_t)apLen * 2, 0.0f);
+        mem_.fit(memFramesAt(fs));
+        echo_.fit(echoFramesAt(fs));
+        for (auto& ap : ap_) ap.assign((size_t)apFramesAt(fs) * 2, 0.0f);   // within the reserved capacity: no alloc
         fadeTab();
         flCw_ = std::cos(2.0f * kPi * 6.5f / fs_);
         flSw_ = std::sin(2.0f * kPi * 6.5f / fs_);

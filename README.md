@@ -114,6 +114,7 @@ files in `tools/fonts/`). All DSP is original.
 
 ## Changes
 
+- 0.2.3 (2026-12-16): crash fix. Adding Old Habits to a track could occasionally crash the MPC: two threads set up its 3 minute memory at the same time. The memory is now allocated once when the plugin is created, and the plugin no longer calls the MPC from its own background thread. Sound, parameters and projects unchanged. Details: [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md).
 - 0.2.2 (2026-12-12): picking a preset in the MPC's PRESET menu now moves the knobs on the screen to the preset's values. Before, the sound changed but the knobs kept showing the old settings. Sound and parameters unchanged.
 - 0.2.0 (2026-12-05): BENT page with six bends, the RAM word size and a BEND master switch. Five "Bent:" programs.
 - 0.2.1 (2026-12-06): Level-matched: switching it on no longer jumps in volume against the dry signal (LEVEL set in Old Tape, Multi-Tap Maker, Aging Tape, Bent: Stuck Bits).

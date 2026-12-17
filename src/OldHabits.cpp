@@ -7,10 +7,17 @@
 // DSP tests). This file feeds the engine, runs ramping / expression / tap tempo / tempo sync, handles the preset
 // toggle's two slots and maps parameters to and from the pedal's CCs.
 //
-// Threads: process() (audio) only reads parameters, runs the engine and queues CC output. Everything that writes
-// parameters back (preset recall, momentary buttons, LEDs, CCs received) happens on a low-priority worker thread
-// that also tells the host (the MPC redraws a control only when told, and never from the audio thread; the one
-// exception is the report of the knobs after a preset pick, gc_preset_report.h).
+// Threads: process() (audio) reads parameters, runs the engine and queues CC output. Everything that writes
+// parameters back (preset recall, momentary buttons, LEDs) happens on a low-priority worker thread.
+//
+// 0.2.3 crash fix (docs/KNOWN-ISSUES.md): the plugin sometimes took the MPC down right after it was added to a track.
+//   * prepare() and reset() can arrive on the MPC's UI thread while process() is already running (SDK host
+//     contract), and the SDK's lazy prepare could then run on both threads at once: two threads reallocating the
+//     same ~46 MB tape. The tape is now allocated once, in the constructor (for up to 48 kHz); prepare() and reset()
+//     only leave a note that the audio thread acts on at the start of its next block (the Lost Habits pattern).
+//   * the worker thread called the host (audioMasterAutomate) from its own thread, from the first second on. It now
+//     only raises a flag; the audio thread tells the host, a few parameters a block, and not in the first 2 s after
+//     the plugin opens or a project loads (the same rules as gc_preset_report.h).
 //
 // MIDI: the MPC gives effects no MIDI and drops plugin MIDI output (SDK host contract), so on the MPC the CC map is
 // for driving the real pedal from a MIDI track (docs/CC-MAP.md). Hosts that pass MIDI get the same CCs both ways.
@@ -127,8 +134,10 @@ public:
         addParam(boolParam("b_bend", "Bend", false));                 // master: down = the stock pedal
         if (numParams() != kNumParams) mpc::log("Old Habits: parameter count mismatch");
 
-        for (int i = 0; i < kNumParams; ++i) { lastSent_[i] = -1; ccDirty_[i].store(false); }
+        for (int i = 0; i < kNumParams; ++i) { lastSent_[i] = -1; notify_[i].store(false); }
         addPrograms();
+        engine_.reserve(48000.0f);   // the whole tape, here and only here (MPCs run at 44.1 / 48 kHz)
+        engine_.prepare(48000.0f);
         worker_ = std::thread([this] { workerLoop(); });
     }
 
@@ -139,23 +148,29 @@ public:
         if (worker_.joinable()) worker_.join();
     }
 
+    // UI thread, possibly while process() runs: only leave a note (see the top of the file).
     void prepare(double sampleRate, int /*maxBlockSize*/) override
     {
-        fs_ = sampleRate;
-        engine_.prepare((float)sampleRate);
+        pendingRate_.store(sampleRate > 1000.0 ? sampleRate : 48000.0, std::memory_order_relaxed);
+        prepareRequest_.store(true, std::memory_order_release);
     }
 
-    void reset() override
-    {
-        engine_.reset();
-        ramper_.reset();
-        prevEngaged_ = getBool(kEngage);
-        tapSec_ = 0.0; tapArmed_ = false; lastTapSample_ = -1; clearArmed_ = false;
-    }
+    void reset() override { resetRequest_.store(true, std::memory_order_release); }
 
     void process(mpc::ProcessContext& ctx) override
     {
+        if (prepareRequest_.exchange(false, std::memory_order_acq_rel))
+        {
+            fs_ = pendingRate_.load(std::memory_order_relaxed);
+            engine_.prepare((float)fs_);   // allocates nothing up to 48 kHz (a desktop host at 96 kHz: once)
+        }
+        if (resetRequest_.exchange(false, std::memory_order_acq_rel)) resetNow();
+        if (ctx.inputs == nullptr || ctx.outputs == nullptr || ctx.numInputs < 1 || ctx.numOutputs < 1 ||
+            ctx.inputs[0] == nullptr || ctx.outputs[0] == nullptr || ctx.numFrames <= 0)
+            return;
+
         handleMidiIn(ctx);
+        reportToHost();
         const int n = ctx.numFrames;
         const double dt = (double)n / fs_;
         habit::Settings s;
@@ -229,9 +244,9 @@ public:
 
         engine_.set(s);
         const float* inL = ctx.inputs[0];
-        const float* inR = ctx.numInputs > 1 ? ctx.inputs[1] : ctx.inputs[0];
+        const float* inR = ctx.numInputs > 1 && ctx.inputs[1] != nullptr ? ctx.inputs[1] : ctx.inputs[0];
         float* outL = ctx.outputs[0];
-        float* outR = ctx.numOutputs > 1 ? ctx.outputs[1] : ctx.outputs[0];
+        float* outR = ctx.numOutputs > 1 && ctx.outputs[1] != nullptr ? ctx.outputs[1] : ctx.outputs[0];
         engine_.process(inL, inR, outL, outR, n);
 
         // --- LEDs, for the worker (manual p.14) ---
@@ -330,9 +345,40 @@ public:
             std::memcpy(s->v, data + pos, sizeof(float) * np); pos += sizeof(float) * np;
         }
         lastPreset_ = -1;   // the restored Preset parameter is taken as is, without recalling a slot
+        quietUntilMs_.store(nowMs() + kQuietMs, std::memory_order_relaxed);   // a project is loading: no host calls
     }
 
 private:
+    static constexpr int kReportPerBlock = 8;    // host calls a block, at most
+    static constexpr int64_t kQuietMs = 2000;    // no host calls this long after open / a state load
+
+    static int64_t nowMs()
+    {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+                   std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+
+    // Audio thread: the reset the host asked for (resume, state load).
+    void resetNow()
+    {
+        engine_.reset();
+        ramper_.reset();
+        prevEngaged_ = getBool(kEngage);
+        tapSec_ = 0.0; tapArmed_ = false; lastTapSample_ = -1; clearArmed_ = false;
+    }
+
+    // Audio thread: tell the host about parameters the plugin moved itself (CCs, LEDs, buttons, preset toggle).
+    void reportToHost()
+    {
+        if (nowMs() < quietUntilMs_.load(std::memory_order_relaxed)) return;
+        for (int k = 0, sent = 0; k < kNumParams && sent < kReportPerBlock; ++k)
+        {
+            const int i = reportPos_;
+            reportPos_ = (reportPos_ + 1) % kNumParams;
+            if (notify_[i].exchange(false, std::memory_order_acq_rel)) { notifyHostParameterChanged(i); ++sent; }
+        }
+    }
+
     struct Slot { bool valid = false; float v[kNumParams] = {}; };
 
     static mpc::PluginInfo makeInfo()
@@ -341,7 +387,7 @@ private:
         i.name = "Old Habits";
         i.vendor = "GreasyCratez";
         i.uniqueId = MPC_FOURCC('O', 'H', 'b', 't');   // == "uid" in plugin.json
-        i.version = 2020;
+        i.version = 2030;
         i.isInstrument = false;
         i.numInputs = 2;
         i.numOutputs = 2;
@@ -446,8 +492,8 @@ private:
             const mpc::MidiEvent& m = ctx.midi[e];
             if ((m.data[0] & 0xF0) != 0xB0 || (m.data[0] & 0x0F) != ch) continue;
             const int cc = m.data[1], v = m.data[2];
-            if (cc == 93) { setNormalised(kTap, 1.0f); ccDirty_[kTap].store(true); continue; }
-            if (cc == 26) { setNormalised(kClear, 1.0f); ccDirty_[kClear].store(true); continue; }
+            if (cc == 93) { setNormalised(kTap, 1.0f); notify_[kTap].store(true); continue; }
+            if (cc == 26) { setNormalised(kClear, 1.0f); notify_[kClear].store(true); continue; }
             for (int i = 0; i < kNumParams; ++i)
             {
                 if (kCC[i] != cc) continue;
@@ -459,7 +505,7 @@ private:
                 }
                 set(i, plain);
                 lastSent_[i] = ccValue(i);   // do not echo it back
-                ccDirty_[i].store(true);
+                notify_[i].store(true);
             }
         }
     }
@@ -479,17 +525,15 @@ private:
         }
     }
 
+    // Worker: set a parameter and have the audio thread tell the host (never call the host from this thread).
     void announce(int i, float plain)
     {
         set(i, plain);
-        notifyHostParameterChanged(i);
+        notify_[i].store(true, std::memory_order_release);
     }
 
     void workerTick()
     {
-        for (int i = 0; i < kNumParams; ++i)
-            if (ccDirty_[i].exchange(false)) notifyHostParameterChanged(i);
-
         // momentary buttons: let the audio thread see the press (a few blocks), then release
         if (getBool(kTap)) { if (++tapHold_ >= 2) { tapHold_ = 0; announce(kTap, 0.0f); } }
         else tapHold_ = 0;
@@ -521,7 +565,7 @@ private:
                 const Slot* src = pr == 1 ? &live_ : &slots_[pr == 0 ? 0 : 1];
                 if (src->valid)
                     for (int i = 0; i < kNumParams; ++i)
-                        if (inPreset(i) && getNormalised(i) != src->v[i]) { setNormalised(i, src->v[i]); notifyHostParameterChanged(i); }
+                        if (inPreset(i) && getNormalised(i) != src->v[i]) { setNormalised(i, src->v[i]); notify_[i].store(true); }
                 lastPreset_ = pr;
             }
         }
@@ -589,7 +633,13 @@ private:
     std::atomic<float> sizeSecShown_{ 0.6f };
     // CCs (audio thread)
     int lastSent_[kNumParams];
-    std::atomic<bool> ccDirty_[kNumParams];
+    // host reports: raised by the worker or the MIDI input, sent by the audio thread (reportToHost)
+    std::atomic<bool> notify_[kNumParams];
+    int reportPos_ = 0;
+    std::atomic<int64_t> quietUntilMs_{ nowMs() + kQuietMs };
+    // prepare() / reset() notes from the host's UI thread
+    std::atomic<double> pendingRate_{ 48000.0 };
+    std::atomic<bool> prepareRequest_{ false }, resetRequest_{ false };
     // worker
     std::thread worker_;
     std::mutex wakeMutex_, slotMutex_;
