@@ -91,8 +91,11 @@ The full manual is in [docs/MANUAL.md](docs/MANUAL.md).
 |---|---|---|---|
 | 0.2.0 | MPC Key 61 | 3.10.1.12 | 2026-12-05 |
 | 0.2.1 | MPC Key 61 | 3.10.1.12 | 2026-12-06 |
+| 0.2.2 | MPC Key 61 | 3.10.1.12 | 2026-12-12 |
+| 0.2.3 | MPC Key 61 | 3.11.0.12 | 2026-12-17 |
+| 0.2.4 | MPC Key 61 (32-bit) | 3.11.0.12 | 2026-12-20 |
 
-Source: [tested.json](tested.json). Other MPC models are not tested.
+Source: [tested.json](tested.json). Other MPC models are not tested: the 64-bit MPCs (Live III, XL, One G2, Key 37 G2) in particular are untested, and one crash report from them is still open (see [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md)).
 
 ## Build from source
 
@@ -114,6 +117,7 @@ files in `tools/fonts/`). All DSP is original.
 
 ## Changes
 
+- 0.2.4 (2026-12-20, test build for a still-open problem): for the crash still reported on the 64-bit MPCs (Live III, One G2) with 0.2.3. On MPC hardware the plugin no longer says it takes or sends MIDI, and no longer hands the MPC a MIDI message on every knob move (the MPC never used either; desktop hosts keep the CC map). Its background thread now starts only once the plugin is fully loaded and stops before it is unloaded. **Not confirmed as the cause, and GitHub issue #2 is NOT closed by this release**: we have no 64-bit MPC, so please report whether 0.2.4 still crashes. It runs on an MPC Key 61 (32-bit, MPC OS 3.11.0.12), which never crashed with 0.2.3 either. Sound, parameters and projects unchanged. Details: [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md).
 - 0.2.3 (2026-12-16): crash fix. Adding Old Habits to a track could occasionally crash the MPC: two threads set up its 3 minute memory at the same time. The memory is now allocated once when the plugin is created, and the plugin no longer calls the MPC from its own background thread. Sound, parameters and projects unchanged. Details: [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md).
 - 0.2.2 (2026-12-12): picking a preset in the MPC's PRESET menu now moves the knobs on the screen to the preset's values. Before, the sound changed but the knobs kept showing the old settings. Sound and parameters unchanged.
 - 0.2.0 (2026-12-05): BENT page with six bends, the RAM word size and a BEND master switch. Five "Bent:" programs.

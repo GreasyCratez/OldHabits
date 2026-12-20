@@ -19,8 +19,15 @@
 //     only raises a flag; the audio thread tells the host, a few parameters a block, and not in the first 2 s after
 //     the plugin opens or a project loads (the same rules as gc_preset_report.h).
 //
+// 0.2.4 (docs/KNOWN-ISSUES.md, issue #2: still crashing on the 64-bit MPCs, cause not confirmed):
+//   * on MPC hardware the plugin no longer says it takes or sends MIDI, and no longer hands the MPC a MIDI message
+//     on every knob move. It was the only GreasyCratez plugin doing either, and the MPC used none of it.
+//   * the worker thread starts once the plugin object is completely built and is stopped before it starts to be
+//     destroyed (see the entry at the end).
+//
 // MIDI: the MPC gives effects no MIDI and drops plugin MIDI output (SDK host contract), so on the MPC the CC map is
-// for driving the real pedal from a MIDI track (docs/CC-MAP.md). Hosts that pass MIDI get the same CCs both ways.
+// for driving the real pedal from a MIDI track (docs/CC-MAP.md). Desktop hosts, which pass MIDI, get the same CCs
+// both ways; MPC hardware builds leave the MIDI code out (kHostMidi below).
 
 #include "mpc_plugin.h"
 #include "gc_preset_report.h"   // the MPC's knobs follow a preset pick
@@ -46,7 +53,19 @@
 
 using namespace habitp;
 
+// MIDI in / out with the host: on for desktop hosts, the web page and the PC test builds, off on MPC hardware
+// (32-bit and 64-bit ARM Linux). A test can set it either way with -DOLD_HABITS_HOST_MIDI=0 or =1.
+#ifndef OLD_HABITS_HOST_MIDI
+  #if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
+    #define OLD_HABITS_HOST_MIDI 0
+  #else
+    #define OLD_HABITS_HOST_MIDI 1
+  #endif
+#endif
+
 namespace {
+constexpr bool kHostMidi = OLD_HABITS_HOST_MIDI != 0;
+
 // SIZE with MIDI Clock = Listen: note values in beats, shortest to longest (the engine caps SIZE at 60 s)
 constexpr int kNumSync = 16;
 const char* const kSyncName[kNumSync] = { "1/16", "1/8T", "1/8", "1/4T", "1/8D", "1/4", "1/2T", "1/4D", "1/2", "1/2D",
@@ -138,10 +157,18 @@ public:
         addPrograms();
         engine_.reserve(48000.0f);   // the whole tape, here and only here (MPCs run at 44.1 / 48 kHz)
         engine_.prepare(48000.0f);
-        worker_ = std::thread([this] { workerLoop(); });
     }
 
-    ~OldHabits() override
+    ~OldHabits() override { stopWorker(); }
+
+    // The worker thread (LEDs, momentary buttons, the preset toggle). The entry at the end of the file starts it once
+    // the object is completely built and stops it on effClose before the object is deleted, so the worker never runs
+    // while the object is being put together or taken apart (0.2.4). Both are safe to call twice.
+    void startWorker()
+    {
+        if (!worker_.joinable()) worker_ = std::thread([this] { workerLoop(); });
+    }
+    void stopWorker()
     {
         { std::lock_guard<std::mutex> lk(wakeMutex_); stop_.store(true); }
         wake_.notify_all();
@@ -169,7 +196,7 @@ public:
             ctx.inputs[0] == nullptr || ctx.outputs[0] == nullptr || ctx.numFrames <= 0)
             return;
 
-        handleMidiIn(ctx);
+        if (kHostMidi) handleMidiIn(ctx);
         reportToHost();
         const int n = ctx.numFrames;
         const double dt = (double)n / fs_;
@@ -387,12 +414,12 @@ private:
         i.name = "Old Habits";
         i.vendor = "GreasyCratez";
         i.uniqueId = MPC_FOURCC('O', 'H', 'b', 't');   // == "uid" in plugin.json
-        i.version = 2030;
+        i.version = 2040;
         i.isInstrument = false;
         i.numInputs = 2;
         i.numOutputs = 2;
-        i.sendsMidi = true;    // the pedal's CCs, for hosts that pass plugin MIDI on (the MPC drops it)
-        i.wantsMidi = true;    // and the same CCs in
+        i.sendsMidi = kHostMidi;   // the pedal's CCs, for desktop hosts that pass plugin MIDI on (off on the MPC)
+        i.wantsMidi = kHostMidi;   // and the same CCs in
         i.tailSamples = 0;     // trails and infinite repeats ring on
         return i;
     }
@@ -466,12 +493,14 @@ private:
 
     void sendCC(int i, int value)
     {
+        if (!kHostMidi) return;
         const int ch = std::clamp(getInt(kMidiCh), 1, 16) - 1;
         sendMidi(mpc::MidiEvent::cc(ch, kCC[i], value, 0));
     }
 
     void sendChangedCCs()
     {
+        if (!kHostMidi) return;
         for (int i = 0; i < kNumParams; ++i)
         {
             if (kCC[i] < 0 || i == kTap) continue;
@@ -651,4 +680,25 @@ private:
     Slot slots_[2], live_;
 };
 
-GC_PLUGIN_ENTRY(OldHabits)
+// Entry: GC_PLUGIN_ENTRY's (gc_preset_report.h), plus the worker thread: started here, once the plugin object is
+// completely built, and stopped on effClose before the object is deleted.
+namespace {
+VstIntPtr oldHabitsDispatcher(AEffect* e, VstInt32 opcode, VstInt32 index, VstIntPtr value, void* ptr, float opt)
+{
+    if (opcode == effClose && e != nullptr && e->object != nullptr)
+        static_cast<OldHabits*>(static_cast<mpc::Plugin*>(e->object))->stopWorker();
+    return gc::PresetReporting<OldHabits>::dispatcher(e, opcode, index, value, ptr, opt);
+}
+}  // namespace
+
+extern "C" MPC_EXPORT AEffect* VSTPluginMain(audioMasterCallback host)
+{
+    AEffect* e = gc::PresetReporting<OldHabits>::create(host);
+    if (e == nullptr) return nullptr;
+    e->dispatcher = &oldHabitsDispatcher;
+    if (e->object != nullptr) static_cast<OldHabits*>(static_cast<mpc::Plugin*>(e->object))->startWorker();
+    return e;
+}
+#if defined(__APPLE__)
+extern "C" MPC_EXPORT AEffect* main_macho(audioMasterCallback host) { return VSTPluginMain(host); }
+#endif
