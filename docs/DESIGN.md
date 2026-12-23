@@ -70,6 +70,15 @@ Bend references (ideas only, no code): circuit-bending hacks of 1980s digital de
 *Handmade Electronic Music*), stuck and bridged RAM data lines in digital delays, XOR on a delay read address, and
 tape-loop splices.
 
+## 3D face (0.3.0)
+
+`tools/face3d.py` holds the artwork and the hardware of the PEDAL / HIDDEN page in flat page positions. `tools/stomp3d/`
+(see its README) renders it in Blender into `tools/chassis/`, and `make_skin.py` reads those pictures, so a normal build
+needs no Blender. Both tabs share `bg_pedal.png`. After a change of art or layout: `bake.py`, `check.py`, `build_all.py`.
+The cables are print with relief, not geometry, because they pass behind the value windows and the lettering; `cable()` builds
+one from many thin passes that shrink toward the light. The three pills beside the footswitches are printed as outlines and
+lit by live pictures. Hidden knobs are 72 px and 15 px lower than before, so the notes above them are clear.
+
 ## Status (0.2.0)
 
 All offline checks pass (25 DSP checks, Akai SDK validator 0 errors / 0 warnings, host_sim PASS). Tested on an MPC

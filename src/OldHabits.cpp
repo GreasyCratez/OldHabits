@@ -414,7 +414,7 @@ private:
         i.name = "Old Habits";
         i.vendor = "GreasyCratez";
         i.uniqueId = MPC_FOURCC('O', 'H', 'b', 't');   // == "uid" in plugin.json
-        i.version = 2040;
+        i.version = 3000;
         i.isInstrument = false;
         i.numInputs = 2;
         i.numOutputs = 2;
